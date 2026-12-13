@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#040911">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="输入豆瓣 ID，在可旋转的 3D 地球上探索你看过的电影的真实取景地。">
+  <title>MovieGlobe · 电影地球</title>
+  <link rel="icon" href="./assets/mark.svg">
+  <link rel="stylesheet" href="./screen.css">
+  <link rel="modulepreload" href="./globe.mjs">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <header>
+    <button class="brand" data-action="landing" title="返回首页"><img src="./assets/mark.svg" alt="">MovieGlobe</button>
+    <nav>
+      <button data-action="help"><i data-icon="info"></i>使用说明</button>
+      <a title="在 GitHub 查看源码" aria-label="GitHub 源码" href="https://github.com/Cao-unix/MovieGlobe" target="_blank" rel="noopener"><i data-icon="github"></i><span>GitHub</span></a>
+    </nav>
+  </header>
+  <main>
+    <section id="intro">
+      <div class="eyebrow"><i></i> FILM LOCATION ATLAS</div>
+      <h1>你的电影地球<span>。</span></h1>
+      <p>从豆瓣「看过」出发，探索电影的真实取景地。</p>
+      <form id="lookup">
+        <i data-icon="user"></i>
+        <input id="account" aria-label="豆瓣 ID 或个人主页链接" placeholder="豆瓣 ID 或个人主页链接" maxlength="250" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button class="primary">生成地球<i data-icon="arrow"></i></button>
+      </form>
+      <p id="error" role="alert" hidden></p>
+      <div class="hint"><span>仅读取公开片单</span><span>无需登录</span><button data-action="help">怎么找到 ID？</button></div>
+      <div class="intro-links">
+        <button id="example" data-action="example"><span id="covers" aria-hidden="true"></span><span>探索示例片单</span><i data-icon="next"></i></button>
+        <button data-action="import"><i data-icon="upload"></i>导入片单</button>
+      </div>
+    </section>
+    <section id="stage" aria-label="电影取景地球">
+      <div id="globe"></div>
+      <div id="preview-label"><span></span>示例取景地</div>
+      <div id="tools">
+        <button data-action="rotate" title="暂停自转" aria-label="暂停自转" aria-pressed="true"><i data-icon="pause"></i></button>
+        <b></b>
+        <button data-action="minus" title="缩小" aria-label="缩小"><i data-icon="minus"></i></button>
+        <button data-action="plus" title="放大" aria-label="放大"><i data-icon="plus"></i></button>
+        <button data-action="home" title="复位" aria-label="复位"><i data-icon="home"></i></button>
+      </div>
+      <aside id="detail" hidden></aside>
+    </section>
+    <section id="results" hidden>
+      <div class="toolbar">
+        <button data-action="landing"><i data-icon="back"></i>换个片单</button>
+        <div>
+          <button data-action="refresh" title="重新读取豆瓣" aria-label="重新读取豆瓣"><i data-icon="refresh"></i></button>
+          <button data-action="share" title="复制地球链接" aria-label="复制地球链接"><i data-icon="share"></i></button>
+          <button data-action="download" title="下载片单 JSON" aria-label="下载片单 JSON"><i data-icon="download"></i></button>
+        </div>
+      </div>
+      <h2 id="label"></h2>
+      <div id="status"><span id="progress-text" role="status"></span><button id="resume" data-action="resume" hidden>继续读取</button><button id="stop" data-action="stop" hidden>暂停</button></div>
+      <progress max="1" value="0" hidden></progress>
+      <div id="searchbox"><i data-icon="search"></i><input type="search" aria-label="搜索影片或取景地" placeholder="搜索片名、取景地或年份" id="search" maxlength="100" autocomplete="off"></div>
+      <div id="filters">
+        <button data-filter="all" aria-pressed="true">全部 <span></span></button>
+        <button data-filter="located" aria-pressed="false">已定位 <span></span></button>
+        <button data-filter="missing" aria-pressed="false">待定位 <span></span></button>
+      </div>
+      <div id="list"></div>
+    </section>
+  </main>
+  <footer>
+    <button data-action="sources">数据来源<i data-icon="next"></i></button>
+    <span>拖动旋转地球　·　滚轮缩放　·　点击光点看电影</span>
+  </footer>
+  <input type="file" accept=".json,application/json" id="file" hidden>
+  <dialog aria-labelledby="dialog-title">
+    <button id="close" data-action="close" aria-label="关闭"><i data-icon="x"></i></button>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="toast" role="status"></div>
+  <noscript>请打开 JavaScript 来查看电影地球。</noscript>
+</body>
+</html>
