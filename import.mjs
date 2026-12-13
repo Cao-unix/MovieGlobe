@@ -26,18 +26,18 @@ export async function loadPages({getPage,cached=[],onPage,signal,gap=2000}){
   const pages=Math.max(1,Math.ceil(first.total/15))
   let done=0
   const seen=new Set()
-  function append(data) {
+  async function append(data) {
     signal.throwIfAborted()
     if(data.total!==first.total||data.rows.some(r=>seen.has(r.id)))throw Error('片单发生变化，请重新读取。')
     for(const m of data.rows)seen.add(m.id)
-    onPage(data,++done,pages,byStart.has(data.start))
+    await onPage(data,++done,pages,byStart.has(data.start))
   }
-  append(first)
+  await append(first)
   let cursor=1
   async function worker(){
     while(cursor<pages){
       const p=cursor++
-      append(await page(p*15))
+      await append(await page(p*15))
     }
   }
   try{await Promise.all([worker(),worker()])}catch(error){stop.abort();throw error}

@@ -159,7 +159,7 @@ async function read(id,fresh=false){
   const {signal}=task
   const old=fresh?[]:cache(id)
   const stored=[]
-  let buffered=[],scheduled=false,first=true,total=0,finalized=false
+  let buffered=[],scheduled=false,first=true,total=0
   function flush(){
     scheduled=false
     if(!buffered.length||signal.aborted)return
@@ -172,28 +172,22 @@ async function read(id,fresh=false){
   state(old.length?'加载本地片单…':'读取公开片单…',{busy:true})
   render(true)
   try{
-    const match=matcher()
-    // Observe both operations from the outset, including a possible catalog failure.
-    await Promise.all([match,loadPages({
-      getPage:async (start,signal)=>{
-        const [data]=await Promise.all([requestPage(id,start,signal),match])
-        return data
-      },cached:old,signal,
-      onPage(data,done,pages,hit){
+    await loadPages({
+      getPage:(start,signal)=>requestPage(id,start,signal),
+      cached:old,signal,
+      async onPage(data,done,pages,hit){
         total=data.total
         stored.push(data)
         if(!hit)save(id,stored)
-        match.then(locate=>{
-          if(signal.aborted||finalized)return
-          buffered.push(...data.rows.map(locate))
-          if(!scheduled){scheduled=true;requestAnimationFrame(flush)}
-        }).catch(()=>{})
+        const rows=data.located?data.rows:data.rows.map(await matcher())
+        if(signal.aborted)return
+        buffered.push(...rows)
+        if(!scheduled){scheduled=true;requestAnimationFrame(flush)}
         state(`正在读取 · ${done} / ${pages} 页`,{busy:true,ratio:done/pages})
       }
-    })])
+    })
     if(signal.aborted)return
     flush()
-    finalized=true
     controller=null
     if(!index.all.length){
       render()
