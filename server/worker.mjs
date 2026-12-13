@@ -50,6 +50,9 @@ async function load(id,start) {
   return {data:readPage(await response.text(),start)}
 }
 
+// The deployment build injects the data snapshot. Local dev uses the browser catalog.
+function locatePage(data){return data}
+
 export default {
   async fetch(request){
     const path=new URL(request.url).pathname
@@ -79,7 +82,7 @@ export default {
     }
     try{
       const {status,data}=await running.get(key)
-      return status?error(status):respond(data)
+      return status?error(status):respond(locatePage(data))
     }catch(e){return error(e.name==='TimeoutError'?504:e.message==='unreadable'?502:503)}
   }
 }
