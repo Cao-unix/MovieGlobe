@@ -34,7 +34,7 @@
       <p>从豆瓣「看过」出发，探索电影的真实取景地。</p>
       <form id="lookup">
         <i data-icon="user"></i>
-        <input id="account" aria-label="豆瓣 ID 或个人主页链接" placeholder="豆瓣 ID 或个人主页链接" maxlength="250" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <input id="account" aria-label="豆瓣 ID、个人主页链接或公开副本的 @别名" placeholder="豆瓣 ID 或个人主页链接" maxlength="250" autocomplete="off" autocapitalize="off" spellcheck="false">
         <button class="primary">生成地球<i data-icon="arrow"></i></button>
       </form>
       <p id="error" role="alert" hidden></p>
@@ -66,7 +66,7 @@
         </div>
       </div>
       <h2 id="label"></h2>
-      <div id="status"><span id="progress-text" role="status"></span><button id="archive" data-action="archive" hidden>公开副本</button><button id="resume" data-action="resume" hidden>继续读取</button><button id="stop" data-action="stop" hidden>暂停</button></div>
+      <div id="status"><span id="progress-text" role="status"></span><button id="resume" data-action="resume" hidden>继续读取</button><button id="stop" data-action="stop" hidden>暂停</button></div>
       <progress max="1" value="0" hidden></progress>
       <div id="searchbox"><i data-icon="search"></i><input type="search" aria-label="搜索影片或取景地" placeholder="搜索片名、取景地或年份" id="search" maxlength="100" autocomplete="off"></div>
       <div id="filters">

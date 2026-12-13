@@ -1,7 +1,7 @@
 import {createGlobe} from './globe.mjs'
 import {icon,esc,$,poster,addExamples,toast,sky,info} from './ui.mjs'
 import {account,FilmIndex,catalog,decodeFile,mapped} from './library.mjs'
-import {loadPages,requestPage,cache,save,clearCache,archives,readArchive} from './import.mjs'
+import {loadPages,requestPage,cache,save,clearCache,archives,archiveAlias,readArchive} from './import.mjs'
 import sample from './sample.mjs'
 
 for(const el of document.querySelectorAll('[data-icon]'))el.innerHTML=icon(el.dataset.icon)
@@ -90,7 +90,6 @@ function render(reset=false){
 }
 function state(text,{retry=false,busy=false,ratio=0}={}){
   $('#progress-text').textContent=text
-  $('#archive').hidden=!retry||!archives.has(user)
   $('#resume').hidden=!retry
   $('#stop').hidden=!busy
   progress.hidden=!busy
@@ -110,6 +109,8 @@ function begin(next,id='',reset=true){
   $('#results').hidden=home
   $('#error').hidden=true
   action('refresh').hidden=!id
+  action('refresh').title=mode==='archive'?'重新读取公开副本':'重新读取豆瓣'
+  action('refresh').setAttribute('aria-label',action('refresh').title)
   action('share').hidden=mode==='file'
   filter='all'
   search.value=''
@@ -121,9 +122,11 @@ function begin(next,id='',reset=true){
   if(reset)globe.home()
   if(home)globe.setRotating(!matchMedia('(prefers-reduced-motion: reduce)').matches)
   globe.setMovies(home?sample:[])
-  $('#label').textContent=mode==='example'?'示例片单':mode==='file'?'我的片单':id+' 的电影地球'
+  const owner=mode==='archive'?archives.get(id).name:id
+  $('#label').textContent=mode==='example'?'示例片单':mode==='file'?'我的片单':owner+' 的电影地球'
   document.title=home?'MovieGlobe · 电影地球':$('#label').textContent+' · MovieGlobe'
-  history.replaceState(null,'',location.pathname+location.search+(id?'#u/'+id:mode==='example'?'#example':''))
+  const hash=mode==='archive'?'#archive/'+id:id?'#u/'+id:mode==='example'?'#example':''
+  history.replaceState(null,'',location.pathname+location.search+hash)
 }
 function summary(prefix=''){
   const count=index.all.filter(mapped)
@@ -154,26 +157,24 @@ function describe(error){
   if(error.name==='TypeError')return '网络连接失败，请检查网络后继续。'
   return error.message||'读取失败，请稍后重试。'
 }
-async function archive(id,reason=''){
-  begin('online',id)
+async function archive(alias){
+  begin('archive',alias)
   const task=controller=new AbortController()
   const {signal}=task
-  state('读取个人主页公开片单…')
+  state('读取个人主页公开片单…',{busy:true})
   render(true)
   try{
-    const [rows,locate]=await Promise.all([readArchive(id,signal),matcher()])
+    const [rows,locate]=await Promise.all([readArchive(alias,signal),matcher()])
     if(signal.aborted)return
     index.add(rows.map(locate))
     controller=null
     render(true)
     summary('个人主页副本 · ')
-    history.replaceState(null,'','#archive/'+id)
-    if(reason)toast('豆瓣暂不可用，已显示个人主页公开片单。')
   }catch(error){
     if(signal.aborted)return
     cancel()
     render()
-    state(reason||describe(error),{retry:true})
+    state(describe(error),{retry:true})
   }
 }
 async function read(id,fresh=false){
@@ -220,7 +221,6 @@ async function read(id,fresh=false){
     if(signal.aborted)return
     flush()
     cancel()
-    if(!index.all.length&&archives.has(id)&&error.status!==404)return archive(id,describe(error))
     if(!index.all.length)render()
     state(describe(error),{retry:true})
   }
@@ -250,6 +250,7 @@ function modal(content){
   $('#dialog-body').innerHTML=content
   $('dialog').showModal()
 }
+const reload=fresh=>mode==='archive'?archive(user):read(user,fresh)
 const actions={
   landing:()=>begin('landing'),
   help:()=>modal(info.help),
@@ -263,10 +264,11 @@ const actions={
   dismiss:hideDetail,more:appendRows,download,
   cycle:()=>choose(group[(group.findIndex(m=>m.id===selected.id)+1)%group.length],group),
   stop:()=>{cancel();render();state('已暂停 · 读取了 '+index.all.length+' 部',{retry:true})},
-  archive:()=>archive(user),resume:()=>read(user),refresh:()=>read(user,true),
+  resume:()=>reload(false),refresh:()=>reload(true),
   share:async()=>{
-    try{await navigator.clipboard.writeText(location.href);toast(user?'已复制链接，含豆瓣 ID':'已复制示例链接')}
-    catch{modal(`<h2 id="dialog-title">复制链接</h2><p>${esc(location.href)}</p>`)}
+    const link=location.origin+location.pathname+location.hash
+    try{await navigator.clipboard.writeText(link);toast(mode==='archive'?'已复制公开副本链接':user?'已复制链接，含豆瓣 ID':'已复制示例链接')}
+    catch{modal(`<h2 id="dialog-title">复制链接</h2><p>${esc(link)}</p>`)}
   }
 }
 document.addEventListener('click',event=>{
@@ -278,10 +280,13 @@ document.addEventListener('click',event=>{
 })
 $('#lookup').onsubmit=event=>{
   event.preventDefault()
-  const id=account($('#account').value)
+  const input=$('#account').value
+  const alias=archiveAlias(input)
+  if(alias)return archive(alias)
+  const id=account(input)
   if(id)return read(id)
   $('#error').hidden=false
-  $('#error').textContent='请输入豆瓣 ID 或完整的豆瓣个人主页链接。'
+  $('#error').textContent=input.trim().startsWith('@')?'未找到这个别名的公开副本。':'请输入豆瓣 ID 或完整的豆瓣个人主页链接。'
   $('#account').focus()
 }
 $('#account').oninput=()=>$('#error').hidden=true
@@ -294,8 +299,13 @@ document.addEventListener('keydown',e=>{
 })
 function route(){
   const id=location.hash.match(/^#u\/([\w-]{1,48})$/)?.[1]
-  const owner=location.hash.match(/^#archive\/([\w-]{1,48})$/)?.[1]
-  if(owner&&archives.has(owner))archive(owner)
+  const alias=archiveAlias(location.hash.replace(/^#archive\//,'@'))
+  if(alias)archive(alias)
+  else if(location.hash.startsWith('#archive/')){
+    begin('landing')
+    $('#error').hidden=false
+    $('#error').textContent='公开副本链接已失效，请使用新的 @别名。'
+  }
   else if(id)read(id)
   else if(location.hash==='#example')example()
   else if(mode!=='landing')begin('landing')
