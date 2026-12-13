@@ -1,45 +1,30 @@
-import json
+import os
 import queue
-import re
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from pipeline import REPORT_VERSION, run_pipeline
-from storage import Storage
+if __package__:
+    from .pipeline import REPORT_VERSION, normalize_douban_id, run_pipeline
+    from .storage import Storage
+else:
+    from pipeline import REPORT_VERSION, normalize_douban_id, run_pipeline
+    from storage import Storage
 
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-JOBS_DIR = DATA_DIR / "jobs"
+DATA_DIR = Path(os.getenv("MOVIEGLOBE_DATA_DIR") or BASE_DIR / "data")
 DB_PATH = DATA_DIR / "movieglobe.db"
 
 storage = Storage(DB_PATH)
 job_queue = queue.Queue()
 worker_thread = None
-
-
-def normalize_douban_id(raw_value):
-    value = (raw_value or "").strip()
-    if not value:
-        raise ValueError("Please enter a Douban ID or profile URL.")
-
-    if value.startswith("http://") or value.startswith("https://"):
-        parsed = urlparse(value)
-        parts = [part for part in parsed.path.split("/") if part]
-        if len(parts) >= 2 and parts[0] == "people":
-            value = parts[1]
-
-    if not re.fullmatch(r"[A-Za-z0-9_-]{3,64}", value):
-        raise ValueError("Douban ID format looks invalid.")
-    return value
 
 
 def job_response(job):
@@ -66,14 +51,13 @@ def worker_loop():
             continue
 
         douban_id = job["douban_id"]
-        work_dir = JOBS_DIR / douban_id
 
         def update_progress(percent, message):
             storage.update_job(job_id, status="processing", progress=percent, message=message, error=None)
 
         try:
             update_progress(1, "Preparing report workspace.")
-            report = run_pipeline(douban_id, work_dir, progress_callback=update_progress)
+            report = run_pipeline(douban_id, progress_callback=update_progress)
             storage.save_report(report)
             storage.update_job(
                 job_id,
@@ -98,7 +82,6 @@ def worker_loop():
 async def lifespan(app):
     global worker_thread
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    JOBS_DIR.mkdir(parents=True, exist_ok=True)
     storage.mark_processing_jobs_failed()
     worker_thread = threading.Thread(target=worker_loop, daemon=True)
     worker_thread.start()
@@ -124,14 +107,28 @@ def healthcheck():
     return {"ok": True}
 
 
+# Share the classic viewer's two assets without exposing project directories.
+@app.get("/assets/legacy-globe.js")
+def viewer_module():
+    return FileResponse(BASE_DIR.parent / "frontend/src/legacy-globe.js", media_type="text/javascript")
+
+
+@app.get("/assets/earth.webp")
+def earth_texture():
+    return FileResponse(BASE_DIR.parent / "web/assets/earth.webp", media_type="image/webp")
+
+
+@app.get("/assets/globe.gl.min.js")
+def globe_library():
+    bundle = BASE_DIR.parent / "frontend/node_modules/globe.gl/dist/globe.gl.min.js"
+    if bundle.is_file():
+        return FileResponse(bundle, media_type="text/javascript")
+    return RedirectResponse("https://cdn.jsdelivr.net/npm/globe.gl@2.45.0/dist/globe.gl.min.js")
+
+
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    return templates.TemplateResponse(
-        "index.html",
-        {
-            "request": request,
-        },
-    )
+    return templates.TemplateResponse(request=request, name="index.html")
 
 
 @app.post("/api/reports")
@@ -185,10 +182,10 @@ def report_page(request: Request, douban_id: str):
         raise HTTPException(status_code=404, detail="Report not found.")
 
     return templates.TemplateResponse(
-        "report.html",
-        {
-            "request": request,
-            "report_json": json.dumps(report["payload"], ensure_ascii=False),
+        request=request,
+        name="report.html",
+        context={
+            "report_data": report["payload"],
             "report_title": report["payload"].get("title") or f"Movie Globe for {douban_id}",
         },
     )

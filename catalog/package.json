@@ -1,0 +1,11 @@
+{
+  "name": "movieglobe-catalog",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "update": "node build.mjs",
+    "test": "node --test test.mjs"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": { "opencc-js": "1.4.2" }
+}

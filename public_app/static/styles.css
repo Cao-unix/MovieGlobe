@@ -312,12 +312,36 @@ button {
 }
 
 .globe-view {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+
+#globe-state {
+  position: absolute;
+  inset: 45% 12px auto;
+  text-align: center;
+  color: var(--muted);
+}
+
+.close-card {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: transparent;
+  font-size: 1.4rem;
+  padding: 6px 12px;
+}
+
+.selected-content {
+  overflow-wrap: anywhere;
+  padding-right: 20px;
 }
 
 .selected-card {
   position: absolute;
+  z-index: 2;
+  max-height: 70%;
+  overflow-y: auto;
   left: 24px;
   bottom: 24px;
   display: flex;
@@ -374,6 +398,7 @@ button {
 }
 
 .list-panel {
+  height: max(520px, 68vh);
   display: flex;
   flex-direction: column;
   min-height: 520px;
@@ -399,6 +424,10 @@ button {
 }
 
 .movie-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 102px;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
   display: flex;
   gap: 12px;
   width: 100%;
@@ -433,13 +462,12 @@ button {
 }
 
 .globe-marker {
+  background: radial-gradient(circle, #9bcaff 0 4px, transparent 5px);
   width: calc(24px * var(--poster-scale));
   height: calc(36px * var(--poster-scale));
   padding: 0;
   border: none;
-  background: transparent;
   border-radius: 8px;
-  transition: transform 0.16s ease;
   pointer-events: auto;
   cursor: pointer;
 }
@@ -453,11 +481,21 @@ button {
   border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-.globe-marker.active {
-  transform: scale(1.18);
+.globe-marker span {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  font-size: 11px;
+  padding: 2px 5px;
+  border-radius: 10px;
+  background: #133052;
+  color: white;
 }
 
-.globe-marker.active img {
+.globe-marker.selected { z-index: 9999 !important; }
+
+.globe-marker.selected img {
+  transform: scale(1.18);
   border-color: var(--accent-2);
   box-shadow: 0 10px 22px rgba(133, 255, 212, 0.22);
 }
@@ -517,7 +555,19 @@ button {
     grid-template-columns: 1fr;
   }
 
+  .poster-size-panel {
+    left: 8px;
+    top: 8px;
+    min-width: 0;
+    width: min(180px, 54%);
+    padding: 8px;
+  }
+
+  .globe-toolbar { top: 8px; right: 8px; }
+  .selected-cover { width: 58px; height: 87px; }
   .selected-card {
+    gap: 10px;
+    padding: 12px;
     left: 12px;
     right: 12px;
     bottom: 12px;

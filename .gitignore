@@ -1,5 +1,7 @@
 # Environment and IDE files
 .env
+.cache/
+*.local
 .idea/
 .vscode/
 

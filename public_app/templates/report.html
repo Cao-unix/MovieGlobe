@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ report_title }}</title>
   <link rel="stylesheet" href="/static/styles.css">
-  <script src="https://unpkg.com/globe.gl"></script>
 </head>
 <body>
   <main class="report-shell">
@@ -14,7 +13,7 @@
         <a class="text-link" href="/">Back to search</a>
         <p class="eyebrow">Saved report</p>
         <h1 id="report-title">{{ report_title }}</h1>
-        <p class="report-subtitle">A saved public globe you can reopen, share, and download.</p>
+        <p class="report-subtitle">Public titles matched by Douban ID to documented filming locations. Some pins represent regions or countries.</p>
       </div>
       <div class="topbar-actions">
         <div class="pill-group">
@@ -31,16 +30,16 @@
 
     <section class="stats-grid">
       <article class="stat-card">
-        <span>Average Douban</span>
-        <strong id="avg-douban"></strong>
+        <span>Mapped titles</span>
+        <strong id="matched-count"></strong>
       </article>
       <article class="stat-card">
-        <span>Average IMDb</span>
-        <strong id="avg-imdb"></strong>
+        <span>Without a catalog match</span>
+        <strong id="unmatched-count"></strong>
       </article>
       <article class="stat-card">
-        <span>Top Countries</span>
-        <strong id="top-countries"></strong>
+        <span>Distinct locations</span>
+        <strong id="location-count"></strong>
       </article>
       <article class="stat-card">
         <span>Top Locations</span>
@@ -59,13 +58,14 @@
           <input id="poster-size-slider" type="range" min="70" max="180" value="100">
         </div>
         <div id="globe-view" class="globe-view"></div>
+        <p id="globe-state" role="status">Loading globe…</p>
         <div id="selected-card" class="selected-card hidden"></div>
       </div>
       <aside id="list-panel" class="list-panel">
         <div class="list-head">
           <h2>Movies</h2>
           <p id="list-count" class="list-count"></p>
-          <input id="search-input" class="search-input" type="text" placeholder="Search title or location">
+          <input id="search-input" class="search-input" type="search" aria-label="Search title, location or year" placeholder="Search title, location or year">
         </div>
         <div id="movie-list" class="movie-list"></div>
       </aside>
@@ -73,8 +73,8 @@
   </main>
 
   <script>
-    window.__REPORT__ = {{ report_json|safe }};
+    window.__REPORT__ = {{ report_data|tojson }};
   </script>
-  <script src="/static/report.js"></script>
+  <script type="module" src="/static/report.js"></script>
 </body>
 </html>

@@ -1,3 +1,5 @@
+import { coverUrl, indexMovies, mountGlobe } from '/assets/legacy-globe.js';
+
 const report = window.__REPORT__;
 const movieList = document.getElementById("movie-list");
 const selectedCard = document.getElementById("selected-card");
@@ -13,208 +15,202 @@ const posterSizeValue = document.getElementById("poster-size-value");
 
 document.getElementById("movie-count-pill").textContent = `${report.movie_count} movies`;
 document.getElementById("point-count-pill").textContent = `${report.point_count} mapped pins`;
-document.getElementById("avg-douban").textContent = report.avg_douban ?? "N/A";
-document.getElementById("avg-imdb").textContent = report.avg_imdb ?? "N/A";
-document.getElementById("top-countries").textContent =
-  report.top_countries.slice(0, 3).map((item) => `${item.name} (${item.count})`).join(", ") || "N/A";
+const mappedCount = new Set(report.movies.map(movie => movie.douban_id ?? movie.id)).size;
+document.getElementById("matched-count").textContent = mappedCount;
+document.getElementById("unmatched-count").textContent = Math.max(0, report.movie_count - mappedCount);
+document.getElementById("location-count").textContent = report.location_count ?? new Set(report.movies.map(movie => movie.location_name)).size;
 document.getElementById("top-locations").textContent =
   report.top_locations.slice(0, 2).map((item) => `${item.name} (${item.count})`).join(", ") || "N/A";
 
 const globeContainer = document.getElementById("globe-view");
-const globe = Globe()(globeContainer)
-  .globeImageUrl("https://unpkg.com/three-globe/example/img/earth-night.jpg")
-  .bumpImageUrl("https://unpkg.com/three-globe/example/img/earth-topology.png")
-  .backgroundImageUrl("https://unpkg.com/three-globe/example/img/night-sky.png")
-  .showAtmosphere(true)
-  .atmosphereColor("#6ea8fe")
-  .atmosphereAltitude(0.18);
+const globeState = document.getElementById('globe-state');
+const search = indexMovies(report.movies);
+const entries = new Map();
+const batch = 32;
+let active = null;
+let filtered = report.movies;
+let rendered = 0;
+let globe;
+let searchTimer;
 
-globe.controls().autoRotate = true;
-globe.controls().autoRotateSpeed = 0.45;
-globe.controls().enableDamping = true;
-globe.controls().minDistance = 140;
-globe.controls().maxDistance = 420;
-
-let activeMovieId = null;
-let filteredMovies = report.movies.slice();
-let currentAltitude = 2.2;
-let posterScale = 1;
-
-function resizeGlobe() {
-  globe.width(globeContainer.clientWidth);
-  globe.height(globeContainer.clientHeight);
+function node(type, className, text) {
+  const el = document.createElement(type);
+  if (className) el.className = className;
+  if (text != null) el.textContent = text;
+  return el;
 }
 
-window.addEventListener("resize", resizeGlobe);
-resizeGlobe();
+function poster(movie, selected = false) {
+  const img = node('img', selected ? 'selected-cover' : '');
+  img.alt = '';
+  img.referrerPolicy = 'no-referrer';
+  img.decoding = 'async';
+  img.loading = selected ? 'eager' : 'lazy';
+  const url = coverUrl(movie);
+  if (url) {
+    img.onerror = () => img.removeAttribute('src');
+    img.src = url;
+  }
+  return img;
+}
 
 function showMovie(movie) {
-  activeMovieId = movie.id;
-  selectedCard.classList.remove("hidden");
-  selectedCard.innerHTML = `
-    <img src="${movie.cover_url || ""}" alt="${movie.title}" class="selected-cover">
-    <div class="selected-content">
-      <h3>${movie.title}</h3>
-      <p>${movie.year || "N/A"} · ${movie.location_name || "Unknown location"}</p>
-      <div class="rating-row">
-        <span>Douban ${movie.douban_rating ?? "N/A"}</span>
-        <span>IMDb ${movie.imdb_rating ?? "N/A"}</span>
-      </div>
-      <div class="location-pill">${movie.location_name || "Unknown location"}</div>
-      <div class="link-row">
-        ${movie.douban_id ? `<a href="https://movie.douban.com/subject/${movie.douban_id}/" target="_blank" rel="noreferrer">Douban</a>` : ""}
-        ${movie.imdb_id ? `<a href="https://www.imdb.com/title/${movie.imdb_id}/" target="_blank" rel="noreferrer">IMDb</a>` : ""}
-      </div>
-    </div>
-  `;
-  globe.pointOfView({ lat: movie.lat, lng: movie.lng, altitude: currentAltitude }, 800);
-  globe
-    .ringsData([movie])
-    .ringLat((item) => item.lat)
-    .ringLng((item) => item.lng)
-    .ringColor(() => ["rgba(133,255,212,0.9)", "rgba(100,168,255,0.1)"])
-    .ringMaxRadius(5)
-    .ringPropagationSpeed(1.4)
-    .ringRepeatPeriod(900);
-  updatePointStyles();
-  renderMovieList(filteredMovies);
+  entries.get(active)?.classList.remove('active');
+  active = movie;
+  entries.get(movie)?.classList.add('active');
+  selectedCard.classList.toggle('hidden', !movie);
+  selectedCard.replaceChildren();
+  globe?.select(movie);
+  if (!movie) return;
+
+  const details = node('div', 'selected-content');
+  const location = movie.location_name || 'Unknown location';
+  const ratings = node('div', 'rating-row');
+  if (movie.douban_rating) ratings.append(node('span', '', 'Douban ' + movie.douban_rating));
+  if (movie.imdb_rating) ratings.append(node('span', '', 'IMDb ' + movie.imdb_rating));
+  const links = node('div', 'link-row');
+  for (const [label, id, url] of [
+    ['Douban', movie.douban_id, 'https://movie.douban.com/subject/'],
+    ['IMDb', movie.imdb_id, 'https://www.imdb.com/title/'],
+    ['Wikidata', movie.wikidata_id, 'https://www.wikidata.org/wiki/'],
+  ]) {
+    if (!id) continue;
+    const a = node('a', '', label);
+    a.href = url + encodeURIComponent(id) + (label === 'Wikidata' ? '' : '/');
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    links.append(a);
+  }
+  details.append(node('h3', '', movie.title), node('p', '', movie.year || 'N/A'),
+    ratings, node('div', 'location-pill', location), links);
+  const close = node('button', 'close-card', '×');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close');
+  close.onclick = () => showMovie(null);
+  selectedCard.append(poster(movie, true), details, close);
 }
 
-function renderMovieList(movies) {
-  listCount.textContent = `${movies.length} visible`;
-  movieList.innerHTML = "";
-  movies.forEach((movie) => {
-    const item = document.createElement("button");
-    item.type = "button";
-    item.className = `movie-item ${activeMovieId === movie.id ? "active" : ""}`;
-    item.innerHTML = `
-      <img src="${movie.cover_url || ""}" alt="${movie.title}">
-      <span>
-        <strong>${movie.title}</strong>
-        <small>${movie.location_name || "Unknown location"}</small>
-      </span>
-    `;
-    item.addEventListener("click", () => showMovie(movie));
-    movieList.appendChild(item);
-  });
-  updatePosterMarkers();
+function appendRows() {
+  const fragment = document.createDocumentFragment();
+  const end = Math.min(filtered.length, rendered + batch);
+  for (; rendered < end; rendered++) {
+    const movie = filtered[rendered];
+    const item = node('button', 'movie-item');
+    item.type = 'button';
+    item.classList.toggle('active', movie === active);
+    const info = node('span');
+    info.append(node('strong', '', movie.title), node('small', '', movie.location_name || 'Unknown location'));
+    item.append(poster(movie), info);
+    item.onclick = () => {
+      showMovie(movie);
+      if (window.innerWidth < 960) globeContainer.scrollIntoView({ block: 'center' });
+    };
+    entries.set(movie, item);
+    fragment.append(item);
+  }
+  if (rendered < filtered.length) {
+    const more = node('button', 'ghost-button', 'Show more (' + (filtered.length - rendered) + ' left)');
+    more.type = 'button';
+    more.onclick = () => { more.remove(); appendRows(); };
+    fragment.append(more);
+  }
+  if (!filtered.length) fragment.append(node('p', 'empty-state', 'No movies found.'));
+  listCount.textContent = rendered + ' of ' + filtered.length + ' locations';
+  movieList.append(fragment);
 }
 
-function updatePointStyles() {
-  globe
-    .pointColor((movie) => {
-      if (movie.id === activeMovieId) {
-        return "#85ffd4";
-      }
-      return "#64a8ff";
-    })
-    .pointAltitude((movie) => (movie.id === activeMovieId ? 0.12 : 0.04))
-    .pointRadius((movie) => (movie.id === activeMovieId ? 0.32 : 0.18));
+function renderResults() {
+  entries.clear();
+  rendered = 0;
+  movieList.replaceChildren();
+  movieList.scrollTop = 0;
+  appendRows();
 }
 
-function updatePosterMarkers() {
-  const posters = filteredMovies.slice();
-
-  globe
-    .htmlElementsData(posters)
-    .htmlLat((movie) => movie.lat)
-    .htmlLng((movie) => movie.lng)
-    .htmlElement((movie) => {
-      const el = document.createElement("button");
-      el.className = `globe-marker ${movie.id === activeMovieId ? "active" : ""}`;
-      el.type = "button";
-      el.innerHTML = `<img src="${movie.cover_url || ""}" alt="${movie.title}">`;
-      el.style.pointerEvents = "auto";
-      el.style.cursor = "pointer";
-      el.addEventListener("click", (event) => {
-        event.stopPropagation();
-        showMovie(movie);
-      });
-      return el;
-    });
-}
-
-function applyPosterScale() {
-  document.documentElement.style.setProperty("--poster-scale", String(posterScale));
-  posterSizeValue.textContent = `${Math.round(posterScale * 100)}%`;
-}
-
-searchInput.addEventListener("input", (event) => {
-  const term = event.target.value.trim().toLowerCase();
-  filteredMovies = report.movies.filter((movie) => {
-    return (
-      movie.title.toLowerCase().includes(term) ||
-      (movie.location_name || "").toLowerCase().includes(term)
-    );
-  });
-  renderMovieList(filteredMovies);
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    const next = search(searchInput.value);
+    if (next === filtered) return;
+    if (active) showMovie(null);
+    filtered = next;
+    renderResults();
+    globe?.setMovies(filtered);
+  }, 110);
 });
 
-copyLinkBtn.addEventListener("click", async () => {
-  await navigator.clipboard.writeText(window.location.href);
-  copyLinkBtn.textContent = "Copied";
-  window.setTimeout(() => {
-    copyLinkBtn.textContent = "Copy Link";
-  }, 1200);
+copyLinkBtn.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    copyLinkBtn.textContent = 'Copied';
+  } catch {
+    window.prompt('Copy this link', window.location.href);
+  }
+  setTimeout(() => { copyLinkBtn.textContent = 'Copy Link'; }, 1200);
 });
 
-downloadJsonBtn.addEventListener("click", () => {
-  const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
+downloadJsonBtn.addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
+  const link = node('a');
   link.href = url;
-  link.download = `movie-globe-${report.douban_id}.json`;
+  link.download = 'movie-globe-' + report.douban_id + '.json';
   link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
 
-toggleSidebarBtn.addEventListener("click", () => {
-  document.body.classList.toggle("sidebar-collapsed");
-  const collapsed = document.body.classList.contains("sidebar-collapsed");
-  toggleSidebarBtn.textContent = collapsed ? "Show List" : "Focus Globe";
-  window.setTimeout(resizeGlobe, 220);
-});
-
-zoomInBtn.addEventListener("click", () => {
-  currentAltitude = Math.max(0.8, currentAltitude - 0.25);
-  const movie = report.movies.find((item) => item.id === activeMovieId);
-  if (movie) {
-    globe.pointOfView({ lat: movie.lat, lng: movie.lng, altitude: currentAltitude }, 500);
-  }
-});
-
-zoomOutBtn.addEventListener("click", () => {
-  currentAltitude = Math.min(3.2, currentAltitude + 0.25);
-  const movie = report.movies.find((item) => item.id === activeMovieId);
-  if (movie) {
-    globe.pointOfView({ lat: movie.lat, lng: movie.lng, altitude: currentAltitude }, 500);
-  }
-});
-
-posterSizeSlider.addEventListener("input", (event) => {
-  posterScale = Number(event.target.value) / 100;
-  applyPosterScale();
-});
-
-globe
-  .pointsData(report.movies)
-  .pointLat((movie) => movie.lat)
-  .pointLng((movie) => movie.lng)
-  .pointResolution(16)
-  .pointsMerge(false)
-  .pointLabel((movie) => `${movie.title}<br/>${movie.location_name || ""}`)
-  .onPointClick((movie) => {
-    showMovie(movie);
-  });
-
-updatePointStyles();
-applyPosterScale();
-if (window.innerWidth < 960) {
-  document.body.classList.add("sidebar-collapsed");
-  toggleSidebarBtn.textContent = "Show List";
+function setCollapsed(collapsed) {
+  document.body.classList.toggle('sidebar-collapsed', collapsed);
+  toggleSidebarBtn.textContent = collapsed ? 'Show List' : 'Focus Globe';
+  toggleSidebarBtn.setAttribute('aria-expanded', String(!collapsed));
 }
 
-renderMovieList(filteredMovies);
-if (report.movies.length > 0) {
-  showMovie(report.movies[0]);
+setCollapsed(window.innerWidth < 960);
+toggleSidebarBtn.addEventListener('click', () => {
+  const collapsed = !document.body.classList.contains('sidebar-collapsed');
+  setCollapsed(collapsed);
+  if (!collapsed && window.innerWidth < 960) searchInput.focus();
+});
+
+zoomInBtn.addEventListener('click', () => globe?.zoom(-0.25));
+zoomOutBtn.addEventListener('click', () => globe?.zoom(0.25));
+posterSizeSlider.addEventListener('input', () => {
+  document.documentElement.style.setProperty('--poster-scale', String(Number(posterSizeSlider.value) / 100));
+  posterSizeValue.textContent = posterSizeSlider.value + '%';
+  globe?.setPosterWidth(24 * Number(posterSizeSlider.value) / 100);
+});
+
+renderResults();
+
+// Keep search, downloads and details usable while the WebGL bundle loads.
+function loadGlobe() {
+  const script = node('script');
+  script.src = '/assets/globe.gl.min.js';
+  script.integrity = 'sha384-VDVnriDS91fff4Rp7stWuyYZN+SbW4AEytNtu5Sha0oGJhAfp1sb2+NzmDsN12Ty';
+  script.crossOrigin = 'anonymous';
+  script.onerror = () => {
+    globeState.textContent = '3D view unavailable. You can still search the movie list.';
+    setCollapsed(false);
+    zoomInBtn.disabled = zoomOutBtn.disabled = posterSizeSlider.disabled = true;
+  };
+  script.onload = () => {
+    try {
+      globe = mountGlobe({ Globe: window.Globe, container: globeContainer, image: '/assets/earth.webp', onSelect: showMovie });
+      globe.setPosterWidth(24 * Number(posterSizeSlider.value) / 100);
+      globe.setMovies(filtered);
+      if (active) globe.select(active);
+      globeState.hidden = true;
+    } catch (error) {
+      console.error('Globe initialization failed', error);
+      script.onerror();
+    }
+  };
+  document.head.append(script);
 }
+
+const loader = new IntersectionObserver(([entry]) => {
+  if (!entry.isIntersecting) return;
+  loader.disconnect();
+  loadGlobe();
+}, { rootMargin: '250px' });
+loader.observe(globeContainer);

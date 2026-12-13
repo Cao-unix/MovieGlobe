@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
+import { coverUrl } from './legacy-globe';
 import GlobeView from './components/GlobeView';
 import Sidebar from './components/Sidebar';
 import { X, MapPin, ExternalLink } from 'lucide-react';
@@ -6,7 +7,7 @@ import { X, MapPin, ExternalLink } from 'lucide-react';
 function App() {
   const [movies, setMovies] = useState([]);
   const [selectedMovie, setSelectedMovie] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [markerSize, setMarkerSize] = useState(32); // Default width 32px
 
   useEffect(() => {
@@ -16,22 +17,21 @@ function App() {
   }, [markerSize]);
 
   useEffect(() => {
-    // Fetch the generated movie data with cache busting
-    fetch(`/movies.json?t=${Date.now()}`)
-      .then(res => res.json())
+    const controller = new AbortController();
+    fetch('./movies.json', { signal: controller.signal, cache: 'no-cache' })
+      .then(res => {
+        if (!res.ok) throw Error(res.status);
+        return res.json();
+      })
       .then(data => {
+        if (!Array.isArray(data)) throw Error('Invalid data');
         setMovies(data);
-        setLoading(false);
       })
       .catch(err => {
-        console.error("Failed to load movie data:", err);
-        setLoading(false);
+        if (err.name !== 'AbortError') setError('Unable to load movies.json. Generate your movie data, then reload.');
       });
+    return () => controller.abort();
   }, []);
-
-  const handleMovieSelect = (movie) => {
-    setSelectedMovie(movie);
-  };
 
   const closeDetails = () => {
     setSelectedMovie(null);
@@ -41,17 +41,8 @@ function App() {
     <div className="app-container">
       {/* 3D Globe Background */}
       <div className="globe-container">
-        {loading ? (
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%', color: 'var(--accent)' }}>
-            Loading Global Data...
-          </div>
-        ) : (
-          <GlobeView
-            data={movies}
-            selectedMovieId={selectedMovie?.id}
-            onMovieSelect={handleMovieSelect}
-          />
-        )}
+        <GlobeView data={movies} selectedMovie={selectedMovie} onMovieSelect={setSelectedMovie} posterWidth={markerSize} />
+        {error && <p className="globe-status" role="alert">{error}</p>}
 
         {/* Branding Overlay */}
         <div className="globe-overlay">
@@ -66,7 +57,10 @@ function App() {
               <X size={24} />
             </button>
             <img
-              src={selectedMovie.cover_url || ''}
+              key={selectedMovie.cover_url}
+              src={coverUrl(selectedMovie)}
+              referrerPolicy="no-referrer"
+              decoding="async"
               alt={selectedMovie.title}
               className="selected-cover"
               onError={(e) => { e.target.style.display = 'none' }}
@@ -141,8 +135,8 @@ function App() {
       {/* Sidebar Movie List */}
       <Sidebar
         movies={movies}
-        selectedMovieId={selectedMovie?.id}
-        onMovieSelect={handleMovieSelect}
+        selectedMovie={selectedMovie}
+        onMovieSelect={setSelectedMovie}
       />
     </div>
   );
