@@ -9,7 +9,13 @@
   <title>MovieGlobe · 电影地球</title>
   <link rel="icon" href="./assets/mark.svg">
   <link rel="stylesheet" href="./screen.css">
+  <link rel="preload" as="image" href="./assets/earth.webp" media="(min-width:761px)" fetchpriority="high">
+  <link rel="preload" as="image" href="./assets/earth-small.webp" media="(max-width:760px)" fetchpriority="high">
   <link rel="modulepreload" href="./globe.mjs">
+  <link rel="modulepreload" href="./library.mjs">
+  <link rel="modulepreload" href="./sample.mjs">
+  <link rel="modulepreload" href="./import.mjs">
+  <link rel="modulepreload" href="./ui.mjs">
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
@@ -60,7 +66,7 @@
         </div>
       </div>
       <h2 id="label"></h2>
-      <div id="status"><span id="progress-text" role="status"></span><button id="resume" data-action="resume" hidden>继续读取</button><button id="stop" data-action="stop" hidden>暂停</button></div>
+      <div id="status"><span id="progress-text" role="status"></span><button id="archive" data-action="archive" hidden>公开副本</button><button id="resume" data-action="resume" hidden>继续读取</button><button id="stop" data-action="stop" hidden>暂停</button></div>
       <progress max="1" value="0" hidden></progress>
       <div id="searchbox"><i data-icon="search"></i><input type="search" aria-label="搜索影片或取景地" placeholder="搜索片名、取景地或年份" id="search" maxlength="100" autocomplete="off"></div>
       <div id="filters">

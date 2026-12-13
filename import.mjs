@@ -78,3 +78,24 @@ export function save(id,pages) {
 export function clearCache(){
   try{localStorage.removeItem(CACHE)}catch{}
 }
+
+// Optional owner-published public catalogs. Never fetch a URL supplied by a visitor.
+export const archives=new Map([
+  ['267022933','https://cao-unix.github.io/myfantasy/']
+])
+export async function readArchive(id,signal){
+  const base=archives.get(id)
+  if(!base)throw Error('没有关联的公开片单。')
+  const response=await fetch(base+'data/works.json',{credentials:'omit',redirect:'error',
+    referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(18000)])})
+  if(!response.ok)throw Error('暂时无法访问个人主页片单。')
+  const items=await response.json()
+  const movies=[]
+  for(const item of items){
+    if(item.kind!=='movie'||!/^movie-\d{1,14}$/.test(item.id)||typeof item.title!=='string')continue
+    movies.push({id:item.id.slice(6),title:item.title,year:/^\d{4}$/.test(item.year)?Number(item.year):null,
+      originalTitle:String(item.originalTitle||''),cover_url:base+'assets/covers/'+item.id+'.webp'})
+  }
+  if(!movies.length)throw Error('暂未找到可用的主页片单。')
+  return movies
+}

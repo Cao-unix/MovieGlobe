@@ -1,7 +1,7 @@
 import {createGlobe} from './globe.mjs'
 import {icon,esc,$,poster,addExamples,toast,sky,info} from './ui.mjs'
 import {account,FilmIndex,catalog,decodeFile,mapped} from './library.mjs'
-import {loadPages,requestPage,cache,save,clearCache} from './import.mjs'
+import {loadPages,requestPage,cache,save,clearCache,archives,readArchive} from './import.mjs'
 import sample from './sample.mjs'
 
 for(const el of document.querySelectorAll('[data-icon]'))el.innerHTML=icon(el.dataset.icon)
@@ -90,6 +90,7 @@ function render(reset=false){
 }
 function state(text,{retry=false,busy=false,ratio=0}={}){
   $('#progress-text').textContent=text
+  $('#archive').hidden=!retry||!archives.has(user)
   $('#resume').hidden=!retry
   $('#stop').hidden=!busy
   progress.hidden=!busy
@@ -153,6 +154,28 @@ function describe(error){
   if(error.name==='TypeError')return '网络连接失败，请检查网络后继续。'
   return error.message||'读取失败，请稍后重试。'
 }
+async function archive(id,reason=''){
+  begin('online',id)
+  const task=controller=new AbortController()
+  const {signal}=task
+  state('读取个人主页公开片单…')
+  render(true)
+  try{
+    const [rows,locate]=await Promise.all([readArchive(id,signal),matcher()])
+    if(signal.aborted)return
+    index.add(rows.map(locate))
+    controller=null
+    render(true)
+    summary('个人主页副本 · ')
+    history.replaceState(null,'','#archive/'+id)
+    if(reason)toast('豆瓣暂不可用，已显示个人主页公开片单。')
+  }catch(error){
+    if(signal.aborted)return
+    cancel()
+    render()
+    state(reason||describe(error),{retry:true})
+  }
+}
 async function read(id,fresh=false){
   begin('online',id)
   const task=controller=new AbortController()
@@ -197,6 +220,7 @@ async function read(id,fresh=false){
     if(signal.aborted)return
     flush()
     cancel()
+    if(!index.all.length&&archives.has(id)&&error.status!==404)return archive(id,describe(error))
     if(!index.all.length)render()
     state(describe(error),{retry:true})
   }
@@ -239,7 +263,7 @@ const actions={
   dismiss:hideDetail,more:appendRows,download,
   cycle:()=>choose(group[(group.findIndex(m=>m.id===selected.id)+1)%group.length],group),
   stop:()=>{cancel();render();state('已暂停 · 读取了 '+index.all.length+' 部',{retry:true})},
-  resume:()=>read(user),refresh:()=>read(user,true),
+  archive:()=>archive(user),resume:()=>read(user),refresh:()=>read(user,true),
   share:async()=>{
     try{await navigator.clipboard.writeText(location.href);toast(user?'已复制链接，含豆瓣 ID':'已复制示例链接')}
     catch{modal(`<h2 id="dialog-title">复制链接</h2><p>${esc(location.href)}</p>`)}
@@ -270,7 +294,9 @@ document.addEventListener('keydown',e=>{
 })
 function route(){
   const id=location.hash.match(/^#u\/([\w-]{1,48})$/)?.[1]
-  if(id)read(id)
+  const owner=location.hash.match(/^#archive\/([\w-]{1,48})$/)?.[1]
+  if(owner&&archives.has(owner))archive(owner)
+  else if(id)read(id)
   else if(location.hash==='#example')example()
   else if(mode!=='landing')begin('landing')
 }
