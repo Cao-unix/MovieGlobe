@@ -79,12 +79,16 @@ export function clearCache(){
   try{localStorage.removeItem(CACHE)}catch{}
 }
 
-// Optional owner-published public catalogs. Never fetch a URL supplied by a visitor.
+// The archive namespace is independent of Douban usernames. Only fetch configured sites.
 export const archives=new Map([
-  ['267022933','https://cao-unix.github.io/myfantasy/']
+  ['ashuuu',{name:'Ashuuu',base:'https://cao-unix.github.io/myfantasy/'}]
 ])
-export async function readArchive(id,signal){
-  const base=archives.get(id)
+export function archiveAlias(input){
+  const alias=input.trim().match(/^@([\w-]{1,48})$/)?.[1].toLowerCase()
+  return archives.has(alias)?alias:''
+}
+export async function readArchive(alias,signal){
+  const base=archives.get(alias)?.base
   if(!base)throw Error('没有关联的公开片单。')
   const response=await fetch(base+'data/works.json',{credentials:'omit',redirect:'error',
     referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,AbortSignal.timeout(18000)])})

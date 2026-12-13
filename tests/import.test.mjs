@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {setImmediate as tick} from 'node:timers/promises'
+import {account} from '../web/library.mjs'
 
 globalThis.location=new URL('https://site.example/MovieGlobe/')
-const {loadPages,requestPage,save,cache,clearCache}=await import('../web/import.mjs')
+const {loadPages,requestPage,save,cache,clearCache,archives,archiveAlias,readArchive}=await import('../web/import.mjs')
 
 function page(start,total=48){
   const rows=Array.from({length:Math.min(15,total-start)},(_,n)=>({
@@ -146,20 +147,32 @@ test('读取接口仅发送公开 ID 和偏移量，匿名请求，状态码与�
   }
 })
 
+test('仅 @别名 读取副本，普通豆瓣用户名和主页链接不会混用',()=>{
+  assert.equal(archiveAlias('  @Ashuuu '),'ashuuu')
+  assert.equal(account('@ashuuu'),'')
+  for(const input of ['ashuuu','https://www.douban.com/people/ashuuu/']){
+    assert.equal(account(input),'ashuuu')
+    assert.equal(archiveAlias(input),'')
+  }
+  for(const input of ['@not-found','@@ashuuu','@ashuuu/','@ashuuu?query','123456789'])assert.equal(archiveAlias(input),'')
+})
+
 test('只有已关联的公开网站可作为副本，过滤非电影、评分和短评',async t=>{
-  const {archives,readArchive}=await import('../web/import.mjs')
-  const [owner,base]=[...archives][0]
+  const owner=archiveAlias('@ashuuu')
+  const {base}=archives.get(owner)
   let requests=0
   t.mock.method(globalThis,'fetch',async (url,options)=>{
     ++requests
     assert.equal(url,base+'data/works.json')
     assert.equal(options.credentials,'omit')
+    assert.equal(options.referrerPolicy,'no-referrer')
+    assert.equal(options.redirect,'error')
     return Response.json([{kind:'book',id:'book-101',title:'Book'},
-      {kind:'movie',id:'movie-23',title:'Example',year:'1997',rating:4,comment:'Private'}])
+      {kind:'movie',id:'movie-23',title:'Example',year:'1997',rating:4,comment:'Private',creator:'Director',date:'2025-01-01',originalTitle:'Film'}])
   })
   const signal=new AbortController().signal
   await assert.rejects(readArchive('unrelated',signal))
   const rows=await readArchive(owner,signal)
   assert.equal(requests,1)
-  assert.deepEqual(rows,[{id:'23',title:'Example',year:1997,originalTitle:'',cover_url:base+'assets/covers/movie-23.webp'}])
+  assert.deepEqual(rows,[{id:'23',title:'Example',year:1997,originalTitle:'Film',cover_url:base+'assets/covers/movie-23.webp'}])
 })
