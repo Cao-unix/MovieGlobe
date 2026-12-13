@@ -77,6 +77,8 @@ body.exploring{height:100dvh;overflow:hidden;min-height:0}
 h2{font-size:25px;font-weight:600;line-height:1.4;margin-block:15px 6px;overflow-wrap:anywhere}
 #status{font-size:13px;color:var(--muted);gap:10px;justify-content:space-between}
 #status button{color:var(--gold);white-space:nowrap}
+#progress-text{flex:1;min-width:0}
+#dialog-body{overflow-wrap:anywhere}
 progress{appearance:none;height:3px;border:0;background:#d7e1ff20;border-radius:4px;overflow:hidden;margin-top:12px;width:calc(100% - 2 * var(--pad))}
 progress::-webkit-progress-bar{background:#d7e1ff20}
 progress::-webkit-progress-value{background:var(--gold);transition:width .3s}

@@ -22,7 +22,8 @@ export function addExamples(movies){
 }
 export function poster(m){
   const url=/^https:\/\/(?:img\d*\.doubanio\.com|image\.tmdb\.org)\//.test(m.cover_url)?m.cover_url:''
-  const photo=thumbnails.has(m.id)?'https://cao-unix.github.io/myfantasy/assets/covers/movie-'+m.id+'.webp':url
+  const gallery=/^https:\/\/cao-unix\.github\.io\/myfantasy\/assets\/covers\/movie-\d+\.webp$/.test(m.cover_url)
+  const photo=gallery?m.cover_url:thumbnails.has(m.id)?'https://cao-unix.github.io/myfantasy/assets/covers/movie-'+m.id+'.webp':url
   const seed=Array.from(m.title).reduce((n,c)=>(n*31+c.codePointAt(0))%10007,0)
   const color=['#b7614c','#52899b','#865378','#a77f47','#547b71','#5274a6','#936451'][seed%7]
   const artwork=`<svg viewBox="0 0 42 63" aria-hidden="true" preserveAspectRatio="xMidYMid slice"><circle cx="${10+seed%22}" cy="${14+seed%15}" r="${5+seed%5}" fill="#ffe4ac" opacity=".84"/><path fill="#090f23" opacity=".36" d="M0 36 11 ${20+seed%13} 22 35 36 ${16+seed%15} 42 27V63H0Z"/><path fill="#081627" opacity=".75" d="M0 ${26+seed%14} 20 42 42 ${25+seed%13}V63H0Z"/><text x="21" y="54" font-size="6" font-family="sans-serif" fill="#fff5dd" text-anchor="middle" letter-spacing=".8">${esc(m.year||'FILM')}</text></svg>`
@@ -57,7 +58,7 @@ export function sky(){
 export const info={
   help:`<h2 id="dialog-title">从哪里找到豆瓣 ID？</h2>
     <p>打开豆瓣个人主页，复制网址里 <b>/people/</b> 后面的数字或自定义用户名。也可以直接粘贴整个主页链接。</p>
-    <p>只读取公开的「看过」列表，不需要登录或提供 Cookie。第一批影片读完就会显示，剩余页面陆续补入。若豆瓣限制访问，可以稍后继续，或导入 MovieGlobe 的 JSON 片单。</p>
+    <p>只读取公开的「看过」列表，不需要登录或提供 Cookie。第一批影片读完就会显示，剩余页面陆续补入。若豆瓣限制访问，可稍后继续，或导入 MovieGlobe 的 JSON 片单。已关联公开个人主页的账号，首次读取失败时会尝试显示主页副本，页面会注明来源。</p>
     <p>最近一次读取的片单在当前浏览器可复用 24 小时。服务端不保存片单和短评。分享的链接含豆瓣 ID，接收方会重新读取公开记录。</p>
     <p><button data-action="clear">清除本地片单缓存</button></p>`,
   sources:`<h2 id="dialog-title">关于这些光点</h2>

@@ -145,3 +145,21 @@ test('读取接口仅发送公开 ID 和偏移量，匿名请求，状态码与�
     await assert.rejects(read(),e=>e.status===code && hint.test(e.message) && !e.message.includes('untrusted'))
   }
 })
+
+test('只有已关联的公开网站可作为副本，过滤非电影、评分和短评',async t=>{
+  const {archives,readArchive}=await import('../web/import.mjs')
+  const [owner,base]=[...archives][0]
+  let requests=0
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    ++requests
+    assert.equal(url,base+'data/works.json')
+    assert.equal(options.credentials,'omit')
+    return Response.json([{kind:'book',id:'book-101',title:'Book'},
+      {kind:'movie',id:'movie-23',title:'Example',year:'1997',rating:4,comment:'Private'}])
+  })
+  const signal=new AbortController().signal
+  await assert.rejects(readArchive('unrelated',signal))
+  const rows=await readArchive(owner,signal)
+  assert.equal(requests,1)
+  assert.deepEqual(rows,[{id:'23',title:'Example',year:1997,originalTitle:'',cover_url:base+'assets/covers/movie-23.webp'}])
+})
